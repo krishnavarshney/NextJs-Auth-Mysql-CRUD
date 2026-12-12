@@ -1,4 +1,5 @@
 import User from "../../../lib/models/user";
+import { validateUpdateUserInput } from "../../../lib/validation";
 
 
 export default async function handler(req, res) {
@@ -34,12 +35,13 @@ export default async function handler(req, res) {
       res.status(500).json({ error: "Internal server error" });
     }
   } else if (method === "PUT") {
-    const { name, password, confirmPassword } = req.body;
-    console.log("---Printing Passwords::----",password,"\n",confirmPassword);
-    if (password !== confirmPassword) {
-      res.status(400).json({ error: "Passwords do not match" });
+    const validation = validateUpdateUserInput(req.body);
+    if (!validation.valid) {
+      res.status(400).json({ error: validation.error });
       return;
     }
+
+    const { name, password } = validation.data;
 
     try {
       // Update the user with the provided ID
