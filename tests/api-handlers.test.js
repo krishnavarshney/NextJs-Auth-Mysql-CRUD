@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { registerHooks } = require('node:module');
+const jwt = require('jsonwebtoken');
 
 // In-memory store simulating the MySQL `users` table with a UNIQUE constraint on `email`
 const dbState = {
@@ -217,6 +218,11 @@ test('POST /api/auth/signup handles concurrent identical signups by persisting 1
   assert.equal(dbState.users[0].email, 'race@example.com');
 });
 
+function authHeadersFor(userId) {
+  const token = jwt.sign({ userId }, process.env.JWT_SECRET);
+  return { authorization: `Bearer ${token}` };
+}
+
 test('PUT /api/auth/[id] rejects empty password update with HTTP 400', async () => {
   dbState.users.push({
     id: 1,
@@ -229,6 +235,7 @@ test('PUT /api/auth/[id] rejects empty password update with HTTP 400', async () 
   await userByIdHandler(
     {
       method: 'PUT',
+      headers: authHeadersFor(1),
       query: { id: '1' },
       body: { name: 'x', password: '', confirmPassword: '' },
     },
@@ -259,7 +266,7 @@ test('PUT /api/auth/[id] rejects weak password, mismatched confirmPassword, and 
 
   for (const body of invalidBodies) {
     const res = createMockRes();
-    await userByIdHandler({ method: 'PUT', query: { id: '1' }, body }, res);
+    await userByIdHandler({ method: 'PUT', headers: authHeadersFor(1), query: { id: '1' }, body }, res);
     assert.equal(res.statusCode, 400, `Expected 400 for body ${JSON.stringify(body)}`);
   }
 
@@ -278,6 +285,7 @@ test('PUT /api/auth/[id] updates user with valid name and matching strong passwo
   await userByIdHandler(
     {
       method: 'PUT',
+      headers: authHeadersFor(1),
       query: { id: '1' },
       body: {
         name: '  Updated Name ',
