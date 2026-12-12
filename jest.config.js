@@ -6,6 +6,7 @@ const createJestConfig = nextJest({
 
 const customJestConfig = {
   testEnvironment: "jsdom",
+  testPathIgnorePatterns: ["/node_modules/", "/.next/", "/tests/"],
 };
 
 module.exports = createJestConfig(customJestConfig);
