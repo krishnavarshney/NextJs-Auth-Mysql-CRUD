@@ -35,7 +35,6 @@ export default async function handler(req, res) {
     }
   } else if (method === "PUT") {
     const { name, password, confirmPassword } = req.body;
-    console.log("---Printing Passwords::----",password,"\n",confirmPassword);
     if (password !== confirmPassword) {
       res.status(400).json({ error: "Passwords do not match" });
       return;
