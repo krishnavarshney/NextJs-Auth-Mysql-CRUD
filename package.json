@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --test",
     "check:email-index": "node scripts/check-users-email-index.js"
   },
   "dependencies": {
