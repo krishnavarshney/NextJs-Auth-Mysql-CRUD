@@ -13,12 +13,16 @@ function sanitizeUser(user) {
 async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', ['GET']);
-    res.status(405).json({ error: 'Method not allowed' });
-    return;
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const sessionUserId = Number(req.userId);
+  if (!Number.isSafeInteger(sessionUserId) || sessionUserId <= 0) {
+    return res.status(401).json({ message: 'Unauthorized' });
   }
 
   try {
-    const user = await User.findById(req.userId);
+    const user = await User.findById(sessionUserId);
     const safeUser = sanitizeUser(user);
     res.status(200).json({ users: safeUser ? [safeUser] : [] });
   } catch (error) {

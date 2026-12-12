@@ -32,14 +32,20 @@ export default function EditUserPage() {
           router.push("/login");
           return;
         }
+        if (response.status === 403) {
+          router.push("/profile");
+          return;
+        }
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (!response.ok) {
           setApiResponse(data.error || "Unable to load user");
           return;
         }
 
-        setUser(data.user);
+        if (data.user) {
+          setUser(data.user);
+        }
       } catch (error) {
         console.error("An error occurred:", error);
       }
@@ -90,6 +96,10 @@ export default function EditUserPage() {
       if (response.status === 401) {
         localStorage.removeItem("token");
         router.push("/login");
+        return;
+      }
+      if (response.status === 403) {
+        router.push("/profile");
         return;
       }
 

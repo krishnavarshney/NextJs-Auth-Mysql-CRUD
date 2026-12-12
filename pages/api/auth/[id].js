@@ -11,32 +11,28 @@ function sanitizeUser(user) {
 }
 
 async function handler(req, res) {
-  const {
-    query: { id },
-    method,
-  } = req;
+  const rawId = req.query.id;
 
-  if (!["GET", "PUT", "DELETE"].includes(method)) {
-    res.setHeader("Allow", ["GET", "PUT", "DELETE"]);
-    res.status(405).json({ error: "Method not allowed" });
-    return;
+  if (Array.isArray(rawId) || typeof rawId !== "string" || !/^[1-9]\d*$/.test(rawId)) {
+    return res.status(400).json({ error: "Invalid user ID" });
   }
 
-  if (
-    !id ||
-    Array.isArray(id) ||
-    req.userId === undefined ||
-    req.userId === null ||
-    String(req.userId) !== String(id)
-  ) {
-    res.status(403).json({ error: "Forbidden" });
-    return;
+  const targetId = Number(rawId);
+  if (!Number.isSafeInteger(targetId)) {
+    return res.status(400).json({ error: "Invalid user ID" });
   }
+
+  const sessionUserId = Number(req.userId);
+  if (!Number.isSafeInteger(sessionUserId) || sessionUserId !== targetId) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
+  const { method } = req;
 
   if (method === "DELETE") {
     try {
       // Delete the user with the provided ID
-      await User.deleteUser(id);
+      await User.deleteUser(targetId);
 
       res.status(200).json({ message: "User deleted successfully" });
     } catch (error) {
@@ -46,7 +42,7 @@ async function handler(req, res) {
   } else if (method === "GET") {
     try {
       // Retrieve the user by ID
-      const user = await User.findById(id);
+      const user = await User.findById(targetId);
 
       if (!user) {
         res.status(404).json({ error: "User not found" });
@@ -67,13 +63,16 @@ async function handler(req, res) {
 
     try {
       // Update the user with the provided ID
-      const updatedUser = await User.updateUser(id, { name, password });
+      const updatedUser = await User.updateUser(targetId, { name, password });
 
       res.status(200).json({ user: updatedUser });
     } catch (error) {
       console.error("An error occurred:", error);
       res.status(500).json({ error: "Unable to update user" });
     }
+  } else {
+    res.setHeader("Allow", ["GET", "PUT", "DELETE"]);
+    res.status(405).json({ error: "Method not allowed" });
   }
 }
 
