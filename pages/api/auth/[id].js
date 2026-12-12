@@ -1,4 +1,4 @@
-import User from "../../../lib/models/user";
+import User, { toPublicUser } from "../../../lib/models/user";
 
 
 export default async function handler(req, res) {
@@ -28,7 +28,7 @@ export default async function handler(req, res) {
         return;
       }
 
-      res.status(200).json({ user });
+      res.status(200).json({ user: toPublicUser(user) });
     } catch (error) {
       console.error("An error occurred:", error);
       res.status(500).json({ error: "Internal server error" });
