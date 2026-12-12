@@ -12,12 +12,33 @@ export default function EditUserPage() {
   const [apiResponse, setApiResponse] = useState(null);
 
   useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
+
     // Fetch the user data based on the ID from the query parameter
     const fetchUserData = async () => {
       try {
-        const response = await fetch(`/api/auth/${id}`);
+        const response = await fetch(`/api/auth/${id}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (response.status === 401) {
+          localStorage.removeItem("token");
+          router.push("/login");
+          return;
+        }
+
         const data = await response.json();
-        console.log("----User Details---", data);
+        if (!response.ok) {
+          setApiResponse(data.error || "Unable to load user");
+          return;
+        }
+
         setUser(data.user);
       } catch (error) {
         console.error("An error occurred:", error);
@@ -31,6 +52,12 @@ export default function EditUserPage() {
 
   const handleFormSubmit = async (event) => {
     event.preventDefault();
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
     
     // Check if the password and confirm password match
     if (password !== confirmPassword) {
@@ -55,15 +82,24 @@ export default function EditUserPage() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(updatedUser),
       });
+
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        router.push("/login");
+        return;
+      }
 
       if (response.ok) {
         console.log("User updated successfully");
         alert("User updated successfully");
         router.push("/profile"); // Redirect to the profile page or any other page
       } else {
+        const data = await response.json().catch(() => ({}));
+        setApiResponse(data.error || "Update failed");
         console.error("Update failed");
       }
     } catch (error) {
