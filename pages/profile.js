@@ -2,9 +2,18 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 
+const PAGE_LIMIT = 25;
+
 export default function ProfilePage() {
   const router = useRouter();
   const [users, setUsers] = useState(null);
+  const [cursorStack, setCursorStack] = useState([null]);
+  const [pagination, setPagination] = useState({
+    limit: PAGE_LIMIT,
+    nextCursor: null,
+    hasMore: false,
+  });
+  const [isLoading, setIsLoading] = useState(false);
   const [user, setUser] = useState({ name: "", email: "" });
   const [cust, setCust] = useState({ name: "", email: "" }); //used for preventing null values on name and email
 
@@ -40,33 +49,122 @@ export default function ProfilePage() {
     checkAuthentication();
   }, []);
 
+  const fetchUserPage = async (cursor = null) => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      return null;
+    }
+
+    const params = new URLSearchParams({ limit: String(PAGE_LIMIT) });
+    if (cursor !== null && cursor !== undefined) {
+      params.set("cursor", String(cursor));
+    }
+
+    const response = await fetch(`/api/auth/users?${params.toString()}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (response.status === 401 || response.status === 403) {
+      router.push("/login");
+      return null;
+    }
+    if (!response.ok) {
+      throw new Error(`Failed to fetch users (${response.status})`);
+    }
+    return response.json();
+  };
+
   useEffect(() => {
-    const fetchUserData = async () => {
+    let isCancelled = false;
+
+    const fetchInitialUsers = async () => {
+      setIsLoading(true);
       try {
-        const token = localStorage.getItem("token");
-        if (!token) {
-          return;
-        }
-        const response = await fetch("/api/auth/users", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        if (response.status === 401 || response.status === 403) {
-          router.push("/login");
-          return;
-        }
-        if (response.ok) {
-          const data = await response.json();
-          setUsers(data.users);
+        const data = await fetchUserPage(null);
+        if (!isCancelled && data) {
+          setUsers(data.users || []);
+          setPagination(
+            data.pagination || {
+              limit: PAGE_LIMIT,
+              nextCursor: null,
+              hasMore: false,
+            }
+          );
+          setCursorStack([null]);
         }
       } catch (error) {
         console.error("An error occurred:", error);
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
       }
     };
 
-    fetchUserData();
+    fetchInitialUsers();
+
+    return () => {
+      isCancelled = true;
+    };
   }, []);
+
+  const handleNext = async () => {
+    if (!pagination.hasMore || pagination.nextCursor === null || isLoading) {
+      return;
+    }
+
+    const nextCursor = pagination.nextCursor;
+    setIsLoading(true);
+    try {
+      const data = await fetchUserPage(nextCursor);
+      if (!data) {
+        return;
+      }
+      setUsers(data.users || []);
+      setPagination(
+        data.pagination || {
+          limit: PAGE_LIMIT,
+          nextCursor: null,
+          hasMore: false,
+        }
+      );
+      setCursorStack((prev) => [...prev, nextCursor]);
+    } catch (error) {
+      console.error("An error occurred:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePrevious = async () => {
+    if (cursorStack.length <= 1 || isLoading) {
+      return;
+    }
+
+    const nextStack = cursorStack.slice(0, -1);
+    const prevCursor = nextStack[nextStack.length - 1];
+    setIsLoading(true);
+    try {
+      const data = await fetchUserPage(prevCursor);
+      if (!data) {
+        return;
+      }
+      setUsers(data.users || []);
+      setPagination(
+        data.pagination || {
+          limit: PAGE_LIMIT,
+          nextCursor: null,
+          hasMore: false,
+        }
+      );
+      setCursorStack(nextStack);
+    } catch (error) {
+      console.error("An error occurred:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -146,6 +244,11 @@ export default function ProfilePage() {
       console.error('An error occurred:', error);
     }
   };
+
+  const pageNumber = cursorStack.length;
+  const pageLimit = pagination.limit || PAGE_LIMIT;
+  const rangeStart = users && users.length > 0 ? (pageNumber - 1) * pageLimit + 1 : 0;
+  const rangeEnd = users && users.length > 0 ? rangeStart + users.length - 1 : 0;
   
 
   return (
@@ -246,7 +349,7 @@ export default function ProfilePage() {
             </td>
             <td>
                 {isCurrentUser && (
-                <a className="btn link-light" data-bs-toggle="modal" data-bs-target="#staticBackdrop" title="Delete" onClick={() => handleDelete(listedUser.id)}>
+                <a className="btn link-light" title="Delete" onClick={() => handleDelete(listedUser.id)}>
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" className="bi bi-trash3" viewBox="0 0 16 16">
                         <path d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5ZM11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H2.506a.58.58 0 0 0-.01 0H1.5a.5.5 0 0 0 0 1h.538l.853 10.66A2 2 0 0 0 4.885 16h6.23a2 2 0 0 0 1.994-1.84l.853-10.66h.538a.5.5 0 0 0 0-1h-.995a.59.59 0 0 0-.01 0H11Zm1.958 1-.846 10.58a1 1 0 0 1-.997.92h-6.23a1 1 0 0 1-.997-.92L3.042 3.5h9.916Zm-7.487 1a.5.5 0 0 1 .528.47l.5 8.5a.5.5 0 0 1-.998.06L5 5.03a.5.5 0 0 1 .47-.53Zm5.058 0a.5.5 0 0 1 .47.53l-.5 8.5a.5.5 0 1 1-.998-.06l.5-8.5a.5.5 0 0 1 .528-.47ZM8 4.5a.5.5 0 0 1 .5.5v8.5a.5.5 0 0 1-1 0V5a.5.5 0 0 1 .5-.5Z"/>
                     </svg>
@@ -258,6 +361,32 @@ export default function ProfilePage() {
         })}
       </tbody>
     </table>
+    <div className="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 mt-3">
+      <p className="mb-0 text-secondary small" data-testid="pagination-summary">
+        {users.length > 0
+          ? `Page ${pageNumber} · Showing ${rangeStart}–${rangeEnd} (${pageLimit} users per page)`
+          : `Page ${pageNumber} · Showing 0 users`}
+      </p>
+      <div className="d-flex align-items-center gap-2">
+        <button
+          type="button"
+          className="btn btn-outline-light btn-sm"
+          onClick={handlePrevious}
+          disabled={cursorStack.length <= 1 || isLoading}
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline-light btn-sm d-inline-flex align-items-center gap-1"
+          onClick={handleNext}
+          disabled={!pagination.hasMore || isLoading}
+        >
+          <span>Next</span>
+          <span aria-hidden="true">&rsaquo;</span>
+        </button>
+      </div>
+    </div>
     </div>
   ) : (
     <p>Loading users...</p>
