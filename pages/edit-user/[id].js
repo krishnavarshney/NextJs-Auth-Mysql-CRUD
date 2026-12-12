@@ -15,10 +15,30 @@ export default function EditUserPage() {
     // Fetch the user data based on the ID from the query parameter
     const fetchUserData = async () => {
       try {
-        const response = await fetch(`/api/auth/${id}`);
-        const data = await response.json();
-        console.log("----User Details---", data);
-        setUser(data.user);
+        const token = localStorage.getItem("token");
+        if (!token) {
+          router.push("/login");
+          return;
+        }
+        const response = await fetch(`/api/auth/${id}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (response.status === 401) {
+          router.push("/login");
+          return;
+        }
+        if (response.status === 403) {
+          router.push("/profile");
+          return;
+        }
+        if (response.ok) {
+          const data = await response.json();
+          if (data.user) {
+            setUser(data.user);
+          }
+        }
       } catch (error) {
         console.error("An error occurred:", error);
       }
@@ -38,6 +58,12 @@ export default function EditUserPage() {
       setApiResponse("Passwords do not match");
       return;
     }
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
     
     // Retrieve the updated user data from the form fields
     const formData = new FormData(event.target);
@@ -55,9 +81,19 @@ export default function EditUserPage() {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(updatedUser),
       });
+
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (response.status === 403) {
+        router.push("/profile");
+        return;
+      }
 
       if (response.ok) {
         console.log("User updated successfully");

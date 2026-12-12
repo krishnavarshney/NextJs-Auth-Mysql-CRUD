@@ -1,4 +1,5 @@
 import User, { DEFAULT_USERS_LIMIT, MAX_USERS_LIMIT } from '../../../lib/models/user';
+import session from '../../../middleware/session';
 
 function parsePositiveInteger(value) {
   if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) {
@@ -11,7 +12,17 @@ function parsePositiveInteger(value) {
   return parsed;
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', ['GET']);
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const sessionUserId = Number(req.userId);
+  if (!Number.isSafeInteger(sessionUserId) || sessionUserId <= 0) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+
   const { cursor: rawCursor, limit: rawLimit } = req.query || {};
 
   let limit = DEFAULT_USERS_LIMIT;
@@ -37,9 +48,30 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { users, pagination } = await User.fetchUsers({ cursor, limit });
-    res.status(200).json({ users, pagination });
+    const user = await User.findById(sessionUserId);
+    if (!user || (cursor !== null && user.id <= cursor)) {
+      return res.status(200).json({
+        users: [],
+        pagination: {
+          limit,
+          nextCursor: null,
+          hasMore: false,
+        },
+      });
+    }
+
+    const { password: _password, ...safeUser } = user;
+    res.status(200).json({
+      users: [safeUser],
+      pagination: {
+        limit,
+        nextCursor: null,
+        hasMore: false,
+      },
+    });
   } catch (error) {
     res.status(500).json({ error: 'An error occurred while fetching users' });
   }
 }
+
+export default session(handler);

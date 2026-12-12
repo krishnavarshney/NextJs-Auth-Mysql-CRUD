@@ -11,8 +11,14 @@ const repoRoot = path.resolve(__dirname, '..');
 
 const userModelPath = path.join(repoRoot, 'lib', 'models', 'user.js');
 const usersApiPath = path.join(repoRoot, 'pages', 'api', 'auth', 'users.js');
+const sessionMiddlewarePath = path.join(repoRoot, 'middleware', 'session.js');
 const userModelUrl = pathToFileURL(userModelPath).href;
 const usersApiUrl = pathToFileURL(usersApiPath).href;
+const sessionMiddlewareUrl = pathToFileURL(sessionMiddlewarePath).href;
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-pagination';
+const require = module.createRequire(import.meta.url);
+const jwt = require('jsonwebtoken');
 
 // In-memory mock MySQL pool that records executed SQL queries and values
 let seededUsers = [];
@@ -33,18 +39,23 @@ function executeMockSql(sql, valuesOrCallback, maybeCallback) {
     return;
   }
 
-  // Enforce that our mock faithfully simulates SQL LIMIT / WHERE id > ? / ORDER BY id ASC
+  // Enforce that our mock faithfully simulates SQL LIMIT / WHERE id > ? / WHERE id = ? / ORDER BY id ASC
   const normalized = sql.trim().replace(/\s+/g, ' ');
   let rows = [...seededUsers];
 
-  const whereMatch = normalized.match(/WHERE id > \?/i);
+  const whereGtMatch = normalized.match(/WHERE id > \?/i);
+  const whereEqMatch = normalized.match(/WHERE id = \?/i);
   const orderAscMatch = normalized.match(/ORDER BY id ASC/i);
   const limitMatch = normalized.match(/LIMIT \?/i);
+  const selectSafeCols = /SELECT id,\s*name,\s*email FROM users/i.test(normalized);
 
   let paramIdx = 0;
-  if (whereMatch) {
+  if (whereGtMatch) {
     const cursorVal = values[paramIdx++];
     rows = rows.filter((u) => u.id > cursorVal);
+  } else if (whereEqMatch) {
+    const idVal = values[paramIdx++];
+    rows = rows.filter((u) => u.id === idVal);
   }
   if (orderAscMatch) {
     rows.sort((a, b) => a.id - b.id);
@@ -52,6 +63,9 @@ function executeMockSql(sql, valuesOrCallback, maybeCallback) {
   if (limitMatch) {
     const limitVal = values[paramIdx++];
     rows = rows.slice(0, limitVal);
+  }
+  if (selectSafeCols) {
+    rows = rows.map(({ id, name, email }) => ({ id, name, email }));
   }
 
   callback(null, rows);
@@ -69,6 +83,9 @@ module.registerHooks({
     if (specifier === '../../../lib/models/user') {
       return { url: userModelUrl, shortCircuit: true };
     }
+    if (specifier === '../../../middleware/session') {
+      return { url: sessionMiddlewareUrl, shortCircuit: true };
+    }
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
@@ -79,7 +96,7 @@ module.registerHooks({
         shortCircuit: true,
       };
     }
-    if (url === userModelUrl || url === usersApiUrl) {
+    if (url === userModelUrl || url === usersApiUrl || url === sessionMiddlewareUrl) {
       const filePath = fileURLToPath(url);
       return {
         format: 'module',
@@ -112,6 +129,10 @@ function createMockRes() {
   const res = {
     statusCode: 200,
     body: null,
+    headers: {},
+    setHeader(name, value) {
+      this.headers[name.toLowerCase()] = value;
+    },
     status(code) {
       this.statusCode = code;
       return this;
@@ -122,6 +143,11 @@ function createMockRes() {
     },
   };
   return res;
+}
+
+function createAuthHeaders(userId = 1) {
+  const token = jwt.sign({ userId }, process.env.JWT_SECRET);
+  return { authorization: `Bearer ${token}` };
 }
 
 test.beforeEach(() => {
@@ -229,46 +255,58 @@ test('User.fetchUsers traverses all pages with gaps without duplicates or skippe
   assert.equal(new Set(collectedIds).size, seededUsers.length);
 });
 
-test('GET /api/auth/users without query params returns default 25 users with pagination metadata', async () => {
+test('GET /api/auth/users requires authentication and returns only the authenticated user with pagination metadata', async () => {
   seededUsers = makeUsers(60);
-  const req = { method: 'GET', query: {} };
+
+  const unauthRes = createMockRes();
+  await usersHandler({ method: 'GET', headers: {}, query: {} }, unauthRes);
+  assert.equal(unauthRes.statusCode, 401);
+
+  const req = { method: 'GET', headers: createAuthHeaders(1), query: {} };
   const res = createMockRes();
 
   await usersHandler(req, res);
 
   assert.equal(res.statusCode, 200);
   assert.ok(Array.isArray(res.body.users));
-  assert.equal(res.body.users.length, 25);
+  assert.equal(res.body.users.length, 1);
+  assert.deepEqual(res.body.users[0], {
+    id: 1,
+    name: 'User 1',
+    email: 'user1@example.com',
+  });
+  assert.equal('password' in res.body.users[0], false);
   assert.deepEqual(res.body.pagination, {
     limit: 25,
-    nextCursor: 25,
-    hasMore: true,
+    nextCursor: null,
+    hasMore: false,
   });
 });
 
-test('GET /api/auth/users clamps limit=500 to 100 rows', async () => {
+test('GET /api/auth/users clamps limit=500 to 100 in pagination metadata', async () => {
   seededUsers = makeUsers(150);
-  const req = { method: 'GET', query: { limit: '500' } };
+  const req = { method: 'GET', headers: createAuthHeaders(1), query: { limit: '500' } };
   const res = createMockRes();
 
   await usersHandler(req, res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.users.length, 100);
+  assert.equal(res.body.users.length, 1);
   assert.deepEqual(res.body.pagination, {
     limit: 100,
-    nextCursor: 100,
-    hasMore: true,
+    nextCursor: null,
+    hasMore: false,
   });
 });
 
 test('GET /api/auth/users returns HTTP 400 for invalid limit or cursor values', async () => {
   seededUsers = makeUsers(30);
+  const headers = createAuthHeaders(1);
 
   const invalidLimits = ['0', '-5', 'abc', '1.5', '', '10abc', ['10', '20']];
   for (const limit of invalidLimits) {
     const res = createMockRes();
-    await usersHandler({ method: 'GET', query: { limit } }, res);
+    await usersHandler({ method: 'GET', headers, query: { limit } }, res);
     assert.equal(res.statusCode, 400, `Expected 400 for limit=${JSON.stringify(limit)}`);
     assert.ok(res.body.error);
   }
@@ -276,7 +314,7 @@ test('GET /api/auth/users returns HTTP 400 for invalid limit or cursor values', 
   const invalidCursors = ['0', '-1', 'xyz', '2.5', '', '5px', ['1', '2']];
   for (const cursor of invalidCursors) {
     const res = createMockRes();
-    await usersHandler({ method: 'GET', query: { cursor } }, res);
+    await usersHandler({ method: 'GET', headers, query: { cursor } }, res);
     assert.equal(res.statusCode, 400, `Expected 400 for cursor=${JSON.stringify(cursor)}`);
     assert.ok(res.body.error);
   }
@@ -287,12 +325,24 @@ test('GET /api/auth/users returns HTTP 400 for invalid limit or cursor values', 
 
 test('GET /api/auth/users handles valid cursor and returns 500 on DB failure', async () => {
   seededUsers = makeUsers(30);
+  const headers = createAuthHeaders(26);
 
   const resOk = createMockRes();
-  await usersHandler({ method: 'GET', query: { cursor: '25', limit: '25' } }, resOk);
+  await usersHandler({ method: 'GET', headers, query: { cursor: '25', limit: '25' } }, resOk);
   assert.equal(resOk.statusCode, 200);
-  assert.equal(resOk.body.users.length, 5);
+  assert.equal(resOk.body.users.length, 1);
+  assert.equal(resOk.body.users[0].id, 26);
   assert.deepEqual(resOk.body.pagination, {
+    limit: 25,
+    nextCursor: null,
+    hasMore: false,
+  });
+
+  const resPastCursor = createMockRes();
+  await usersHandler({ method: 'GET', headers, query: { cursor: '26', limit: '25' } }, resPastCursor);
+  assert.equal(resPastCursor.statusCode, 200);
+  assert.deepEqual(resPastCursor.body.users, []);
+  assert.deepEqual(resPastCursor.body.pagination, {
     limit: 25,
     nextCursor: null,
     hasMore: false,
@@ -300,7 +350,7 @@ test('GET /api/auth/users handles valid cursor and returns 500 on DB failure', a
 
   nextQueryError = new Error('DB connection lost');
   const resErr = createMockRes();
-  await usersHandler({ method: 'GET', query: {} }, resErr);
+  await usersHandler({ method: 'GET', headers, query: {} }, resErr);
   assert.equal(resErr.statusCode, 500);
   assert.equal(resErr.body.error, 'An error occurred while fetching users');
 });
