@@ -101,9 +101,54 @@ export default function ProfilePage() {
       });
       const delUser = await response.json();
       if (response.ok) {
-        console.log("User Deleted")
-        router.reload();
-        // User deleted successfully, you can perform any necessary actions (e.g., refetch user list)
+        console.log("User Deleted");
+        setUsers((prevUsers) =>
+          Array.isArray(prevUsers)
+            ? prevUsers.filter((item) => item.id !== userId)
+            : prevUsers
+        );
+
+        const isSelfDelete = Boolean(user && user.id === userId);
+        const modalElement = document.getElementById("staticBackdrop");
+        if (modalElement) {
+          let Modal = window.bootstrap?.Modal;
+          if (!Modal) {
+            try {
+              const bootstrap = await import("bootstrap/dist/js/bootstrap");
+              Modal = bootstrap.Modal;
+            } catch {
+              Modal = null;
+            }
+          }
+          const modalInstance = Modal?.getInstance(modalElement);
+          if (modalInstance) {
+            if (isSelfDelete) {
+              if (modalInstance._isTransitioning) {
+                modalInstance.dispose();
+                document.body.classList.remove("modal-open");
+                document.body.style.overflow = "";
+                document.body.style.paddingRight = "";
+              } else {
+                modalInstance.hide();
+              }
+            } else if (modalInstance._isTransitioning) {
+              modalElement.addEventListener(
+                "shown.bs.modal",
+                () => {
+                  modalInstance.hide();
+                },
+                { once: true }
+              );
+            } else {
+              modalInstance.hide();
+            }
+          }
+        }
+
+        if (isSelfDelete) {
+          localStorage.removeItem("token");
+          router.push("/login");
+        }
       } else {
         console.error('Delete failed');
       }
