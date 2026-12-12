@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import { useBootstrapWidgets } from "@/lib/useBootstrapWidgets";
 
 export default function ProfilePage() {
+  useBootstrapWidgets();
   const router = useRouter();
   const [users, setUsers] = useState(null);
   const [user, setUser] = useState({ name: "", email: "" });

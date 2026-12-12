@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import { useBootstrapWidgets } from "@/lib/useBootstrapWidgets";
 
 export default function DashboardPage() {
+  useBootstrapWidgets();
   const router = useRouter();
   const [user, setUser] = useState(null);
 

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/bootstrap-optimization.test.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.0",
@@ -25,5 +26,8 @@
     "next-auth": "^4.22.1",
     "react": "18.2.0",
     "react-dom": "18.2.0"
+  },
+  "devDependencies": {
+    "@fullhuman/postcss-purgecss": "^9.1.0"
   }
 }
