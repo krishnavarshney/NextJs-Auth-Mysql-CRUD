@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "check:email-index": "node scripts/check-users-email-index.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.0",

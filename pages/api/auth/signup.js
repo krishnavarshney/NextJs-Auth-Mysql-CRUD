@@ -30,6 +30,9 @@ export default async function handler(req, res) {
     res.setHeader('Authorization', `Bearer ${token}`);
     return res.status(201).json({ message: 'Registration successful', token });
   } catch (error) {
+    if (error && error.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ message: 'Email ID Already Exists....' });
+    }
     console.error(error);
     return res.status(500).json({ message: 'Error in Registration' });
   }
