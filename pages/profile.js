@@ -45,21 +45,34 @@ export default function ProfilePage() {
       try {
         const token = localStorage.getItem("token");
         if (!token) {
+          router.push("/login");
           return;
         }
+
         const response = await fetch("/api/auth/users", {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         });
-        if (response.status === 401 || response.status === 403) {
+
+        if (response.status === 401) {
+          localStorage.removeItem("token");
           router.push("/login");
           return;
         }
-        if (response.ok) {
-          const data = await response.json();
-          setUsers(data.users);
+
+        if (response.status === 403) {
+          router.push("/login");
+          return;
         }
+
+        if (!response.ok) {
+          console.error("Failed to fetch user data");
+          return;
+        }
+
+        const data = await response.json();
+        setUsers(data.users);
       } catch (error) {
         console.error("An error occurred:", error);
       }
@@ -127,7 +140,9 @@ export default function ProfilePage() {
           Authorization: `Bearer ${token}`,
         },
       });
+
       if (response.status === 401) {
+        localStorage.removeItem("token");
         router.push("/login");
         return;
       }
@@ -140,7 +155,8 @@ export default function ProfilePage() {
         localStorage.removeItem("token");
         router.push("/login");
       } else {
-        console.error('Delete failed');
+        const delUser = await response.json().catch(() => ({}));
+        console.error('Delete failed', delUser);
       }
     } catch (error) {
       console.error('An error occurred:', error);

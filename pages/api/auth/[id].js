@@ -1,6 +1,15 @@
 import User from "../../../lib/models/user";
 import session from "../../../middleware/session";
 
+function sanitizeUser(user) {
+  if (!user) {
+    return null;
+  }
+  const safeUser = { ...user };
+  delete safeUser.password;
+  return safeUser;
+}
+
 async function handler(req, res) {
   const rawId = req.query.id;
 
@@ -40,8 +49,7 @@ async function handler(req, res) {
         return;
       }
 
-      const { password: _password, ...safeUser } = user;
-      res.status(200).json({ user: safeUser });
+      res.status(200).json({ user: sanitizeUser(user) });
     } catch (error) {
       console.error("An error occurred:", error);
       res.status(500).json({ error: "Internal server error" });

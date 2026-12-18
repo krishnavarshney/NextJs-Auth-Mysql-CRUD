@@ -12,20 +12,23 @@ export default function EditUserPage() {
   const [apiResponse, setApiResponse] = useState(null);
 
   useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
+
     // Fetch the user data based on the ID from the query parameter
     const fetchUserData = async () => {
       try {
-        const token = localStorage.getItem("token");
-        if (!token) {
-          router.push("/login");
-          return;
-        }
         const response = await fetch(`/api/auth/${id}`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         });
+
         if (response.status === 401) {
+          localStorage.removeItem("token");
           router.push("/login");
           return;
         }
@@ -33,11 +36,15 @@ export default function EditUserPage() {
           router.push("/profile");
           return;
         }
-        if (response.ok) {
-          const data = await response.json();
-          if (data.user) {
-            setUser(data.user);
-          }
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setApiResponse(data.error || "Unable to load user");
+          return;
+        }
+
+        if (data.user) {
+          setUser(data.user);
         }
       } catch (error) {
         console.error("An error occurred:", error);
@@ -51,17 +58,17 @@ export default function EditUserPage() {
 
   const handleFormSubmit = async (event) => {
     event.preventDefault();
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
     
     // Check if the password and confirm password match
     if (password !== confirmPassword) {
       setPasswordMatch(false);
       setApiResponse("Passwords do not match");
-      return;
-    }
-
-    const token = localStorage.getItem("token");
-    if (!token) {
-      router.push("/login");
       return;
     }
     
@@ -87,6 +94,7 @@ export default function EditUserPage() {
       });
 
       if (response.status === 401) {
+        localStorage.removeItem("token");
         router.push("/login");
         return;
       }
@@ -100,6 +108,8 @@ export default function EditUserPage() {
         alert("User updated successfully");
         router.push("/profile"); // Redirect to the profile page or any other page
       } else {
+        const data = await response.json().catch(() => ({}));
+        setApiResponse(data.error || "Update failed");
         console.error("Update failed");
       }
     } catch (error) {
