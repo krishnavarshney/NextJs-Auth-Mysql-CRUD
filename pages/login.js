@@ -39,13 +39,6 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log(
-      "----- From Submitted------\n",
-      "\nEmail : ",
-      email,
-      "\nPassword : ",
-      password
-    );
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -56,7 +49,6 @@ const Login = () => {
       const { token } = data;
       // Save the token to localStorage or a cookie
       localStorage.setItem("token", token);
-      console.log("----Login API Response---\n", data);
       if (res.ok) {
         setApiResponse("Redirecting . . . .");
         console.log("Login Successful...");
