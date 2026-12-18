@@ -1,4 +1,4 @@
-import User from '../../../lib/models/user';
+import User, { toPublicUser } from '../../../lib/models/user';
 import session from '../../../middleware/session';
 
 async function handler(req, res) {
@@ -18,8 +18,7 @@ async function handler(req, res) {
       return res.status(200).json({ users: [] });
     }
 
-    const { password: _password, ...safeUser } = user;
-    res.status(200).json({ users: [safeUser] });
+    res.status(200).json({ users: [toPublicUser(user)] });
   } catch (error) {
     res.status(500).json({ error: 'An error occurred while fetching users' });
   }
