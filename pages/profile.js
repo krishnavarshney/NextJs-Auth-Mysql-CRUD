@@ -137,8 +137,55 @@ export default function ProfilePage() {
       }
       if (response.ok) {
         console.log("User Deleted");
-        localStorage.removeItem("token");
-        router.push("/login");
+        setUsers((prevUsers) =>
+          Array.isArray(prevUsers)
+            ? prevUsers.filter((item) => Number(item.id) !== Number(userId))
+            : prevUsers
+        );
+
+        const isSelfDelete = Boolean(
+          user && Number(user.id) === Number(userId)
+        );
+        const modalElement = document.getElementById("staticBackdrop");
+        if (modalElement) {
+          let Modal = window.bootstrap?.Modal;
+          if (!Modal) {
+            try {
+              const bootstrap = await import("bootstrap/dist/js/bootstrap");
+              Modal = bootstrap.Modal;
+            } catch {
+              Modal = null;
+            }
+          }
+          const modalInstance = Modal?.getInstance(modalElement);
+          if (modalInstance) {
+            if (isSelfDelete) {
+              if (modalInstance._isTransitioning) {
+                modalInstance.dispose();
+                document.body.classList.remove("modal-open");
+                document.body.style.overflow = "";
+                document.body.style.paddingRight = "";
+              } else {
+                modalInstance.hide();
+              }
+            } else if (modalInstance._isTransitioning) {
+              modalElement.addEventListener(
+                "shown.bs.modal",
+                () => {
+                  modalInstance.hide();
+                },
+                { once: true }
+              );
+            } else {
+              modalInstance.hide();
+            }
+          }
+        }
+
+        if (isSelfDelete) {
+          localStorage.removeItem("token");
+          router.push("/login");
+        }
       } else {
         console.error('Delete failed');
       }
