@@ -1,4 +1,5 @@
 import User from "../../../lib/models/user";
+import { validateUpdateUserInput } from "../../../lib/validation";
 import session from "../../../middleware/session";
 
 async function handler(req, res) {
@@ -47,11 +48,13 @@ async function handler(req, res) {
       res.status(500).json({ error: "Internal server error" });
     }
   } else if (method === "PUT") {
-    const { name, password, confirmPassword } = req.body || {};
-    if (password !== confirmPassword) {
-      res.status(400).json({ error: "Passwords do not match" });
+    const validation = validateUpdateUserInput(req.body);
+    if (!validation.valid) {
+      res.status(400).json({ error: validation.error });
       return;
     }
+
+    const { name, password } = validation.data;
 
     try {
       // Update the user with the provided ID
